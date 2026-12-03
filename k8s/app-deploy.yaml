@@ -1,0 +1,17 @@
+---
+# This app's deployment parameters, read by the rrchnm-systems/k8s-django
+# components (keys documented in that repo's README). Not name-hashed: the
+# components' restore Job references it by name.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: app-deploy
+  annotations: { argocd.argoproj.io/sync-wave: "-2" }
+data:
+  APP: diss-db
+  FQDN: dissdb.dev.rrchnm.org
+  DB_NAME: dissdb
+  DB_USER: dissdb
+  APP_SECRET: eso/diss-db
+  RESTIC_REPO: dissdb.dev.rrchnm.org
+  RESTIC_SECRET: eso/restic-dissdb
