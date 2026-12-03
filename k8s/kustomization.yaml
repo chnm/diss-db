@@ -80,5 +80,5 @@ replacements:
 images:
 - name: app
   newName: oci.rrchnm.internal/rrchnm/dissdb
-- digest: sha256:0000000000000000000000000000000000000000000000000000000000000000
+- digest: sha256:fdb2259c3896e00203dea63709c77100fdd0685f232a9c08dc81fc6470412eae
   name: oci.rrchnm.internal/rrchnm/dissdb
