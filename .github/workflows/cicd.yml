@@ -1,33 +1,31 @@
-name: "Build and Publish, Deploy Docker Image"
+name: Django CI and k0s deployment
 
 on:
   workflow_dispatch:
   push:
-    branches:
-      - "main"
-      - "preview"
-    paths:
-      - "**"
-      - "!.github/**"
+    branches: [preview]
+    paths-ignore: [k8s/kustomization.yaml]
+  pull_request:
+    branches: [main, preview]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
 
 jobs:
-  build-publish:
-    uses: chnm/.github/.github/workflows/django--build-publish.yml@main
-    secrets: inherit
+  deployment:
+    permissions:
+      contents: write   # the reusable pins the digest back to this repository
+    uses: chnm/.github/.github/workflows/django--k0s.yml@33481c3e14d9ca408396865acec1ca1b3664110d # pinned; bump deliberately
     with:
-
-      container-registry: "ghcr.io"
-      container-image-name: "dissdb"
-
-      django-context-root: "."
-
-      website-devl-fqdn: "dissdb.dev.rrchnm.org"
-      website-prod-fqdn: "dissdb.dev.rrchnm.org"
-
-  deploy:
-    uses: chnm/.github/.github/workflows/django--deploy.yml@main
-    needs: [build-publish]
-    secrets: inherit
-    with:
-      website-devl-fqdn: "dissdb.dev.rrchnm.org"
-      website-prod-fqdn: "dissdb.dev.rrchnm.org"
+      image: rrchnm/dissdb
+      # Argo CD tracks preview (dissdb.dev.rrchnm.org; there is no production
+      # site). Pull requests only build.
+      ref: preview
+    secrets:
+      ZOT_TOKEN: ${{ secrets.ZOT_TOKEN }}
+      # Org pin GitHub App: preview's ruleset must let it push the digest pin.
+      PIN_APP_PRIVATE_KEY: ${{ secrets.PIN_APP_PRIVATE_KEY }}

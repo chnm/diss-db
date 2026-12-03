@@ -1,0 +1,84 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+namespace: dissdb
+
+resources:
+- app-deploy.yaml
+- post-sync-health-check.yaml
+
+# Shared Django deployment: https://forge.rrchnm.internal/rrchnm-systems/k8s-django
+# Pinned by commit; bump every ref together.
+components:
+- https://forge.rrchnm.internal/rrchnm-systems/k8s-django//components/app?ref=e19b4961746ee5512f675754bf4e298bbc33fa13
+- https://forge.rrchnm.internal/rrchnm-systems/k8s-django//components/postgres?ref=e19b4961746ee5512f675754bf4e298bbc33fa13
+- https://forge.rrchnm.internal/rrchnm-systems/k8s-django//components/backup?ref=e19b4961746ee5512f675754bf4e298bbc33fa13
+
+# Comments go here, never inside a `patch: |-` body or above a `- patch:`
+# item: CI's `kustomize edit set image` copies `#` lines out of block scalars
+# as new comments on every digest pin, and hoists item comments above
+# `patches:`.
+#
+# App memory: three Gunicorn workers on the 512Mi component default leave no
+# room for the scholar-detail tree queries; 1Gi plus its rolling-update surge
+# still fits the shared 4Gi quota beside Postgres (1Gi) and the backup Job.
+# Postgres size is immutable after the first sync; 5Gi leaves the small
+# dissertation catalogue room for simple_history growth. Backup at 04:15 ET,
+# clear of apiary 02:45, relec 03:15, canary 03:30, ct 03:45, whiteboard 05:00.
+patches:
+- patch: |-
+    apiVersion: apps/v1
+    kind: Deployment
+    metadata: { name: app }
+    spec:
+      template:
+        spec:
+          containers:
+            - name: app
+              resources:
+                limits: { memory: 1Gi }
+  target:
+    kind: Deployment
+    name: app
+- patch: |-
+    - op: replace
+      path: /spec/volumeClaimTemplates/0/spec/resources/requests/storage
+      value: 5Gi
+  target:
+    kind: StatefulSet
+    name: postgres
+- patch: |-
+    - op: replace
+      path: /spec/schedule
+      value: "15 4 * * *"
+  target:
+    kind: CronJob
+    name: postgres-backup
+
+# Copy the pinned image into IMAGE_DIGEST. Must live here: replacements in
+# components run before `images:` below.
+replacements:
+- source:
+    fieldPath: spec.template.spec.containers.[name=app].image
+    kind: Deployment
+    name: app
+    options:
+      delimiter: '@'
+      index: 1
+  targets:
+  - fieldPaths:
+    - spec.template.spec.containers.[name=app].env.[name=IMAGE_DIGEST].value
+    select:
+      kind: Deployment
+      name: app
+
+# Two entries on purpose: `app` -> the real name, then the real name -> its
+# digest. CI (chnm/.github update-deploy-digests) pins with
+# `kustomize edit set image` and only updates an entry named after the real
+# image. Keep that the only `digest:` line; the first preview build replaces
+# this placeholder.
+images:
+- name: app
+  newName: oci.rrchnm.internal/rrchnm/dissdb
+- digest: sha256:0000000000000000000000000000000000000000000000000000000000000000
+  name: oci.rrchnm.internal/rrchnm/dissdb
