@@ -10,12 +10,12 @@ History Dissertation Database — a Django web application developed by RRCHNM a
 
 ```bash
 # Development server
-make preview                          # poetry run python manage.py runserver
+make preview                          # uv run python manage.py runserver
 
 # Database
 make mm                               # makemigrations
 make migrate                          # migrate
-poetry run python manage.py loaddata db.json   # load initial data
+uv run python manage.py loaddata db.json   # load initial data
 
 # CSS (run in a separate terminal during development)
 make tailwind-start                   # watch mode
@@ -36,8 +36,8 @@ pre-commit install
 pre-commit run --all-files
 
 # Data management
-poetry run python manage.py import_aha_data /path/to/aha-data/
-poetry run python manage.py find_duplicates --threshold 0.9 --dry-run
+uv run python manage.py import_aha_data /path/to/aha-data/
+uv run python manage.py find_duplicates --threshold 0.9 --dry-run
 ```
 
 ## Environment
@@ -46,7 +46,7 @@ Copy `.env` and configure:
 - `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASS` — PostgreSQL connection
 - `DJANGO_SECRET_KEY`, `DJANGO_ALLOWED_HOSTS`, `DJANGO_CSRF_TRUSTED_ORIGINS`
 
-Node.js version is pinned via Volta (`node: 18.15.0`) in `package.json`.
+Tailwind builds with npm in `theme/static_src`.
 
 ## Architecture
 

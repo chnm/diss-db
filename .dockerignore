@@ -1,0 +1,27 @@
+*.swp
+
+.env
+*.pem
+*.key
+.git/
+.github/
+.vscode/
+.DS_Store
+
+.dockerignore
+Dockerfile
+docker-compose.yml
+k8s/
+
+# Design and planning files the app never reads. aha-data/ stays: the seed
+# migrations (0002-0008) read its CSVs from the working directory.
+fixtures/
+codex/
+handoff/
+mockups/
+/*.csv
+
+node_modules/
+.venv/
+staticfiles/
+mediafiles/

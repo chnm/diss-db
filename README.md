@@ -9,7 +9,7 @@ A Django web application developed by the [Roy Rosenzweig Center for History and
 - Python 3.12+
 - PostgreSQL
 - Node.js (for Tailwind CSS compilation)
-- Poetry (recommended) or pip
+- [uv](https://docs.astral.sh/uv/)
 
 ### Development Setup
 
@@ -21,12 +21,7 @@ A Django web application developed by the [Roy Rosenzweig Center for History and
 
 2. **Install Python dependencies**
    ```bash
-   # Using Poetry (recommended)
-   poetry install
-   poetry shell
-
-   # Or using pip
-   pip install -r requirements.txt
+   uv sync
    ```
 
 3. **Set up environment variables**
@@ -57,7 +52,7 @@ Visit `http://127.0.0.1:8000` to view the application.
 ### Docker Development
 
 ```bash
-docker-compose up --build
+docker compose up --build
 ```
 
 ## Data Management

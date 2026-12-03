@@ -66,19 +66,19 @@ CREATE TABLE dissdb_duplicatecandidate (
 
 ```bash
 # Basic usage - finds all duplicates above 90% threshold
-poetry run python manage.py find_duplicates
+uv run python manage.py find_duplicates
 
 # Custom threshold
-poetry run python manage.py find_duplicates --threshold 0.85
+uv run python manage.py find_duplicates --threshold 0.85
 
 # Dry run to preview results
-poetry run python manage.py find_duplicates --dry-run
+uv run python manage.py find_duplicates --dry-run
 
 # Limit for testing
-poetry run python manage.py find_duplicates --limit 1000
+uv run python manage.py find_duplicates --limit 1000
 
 # Combine for various checks
-poetry run python manage.py find_duplicates --limit 1000 --dry-run --threshold 0.9
+uv run python manage.py find_duplicates --limit 1000 --dry-run --threshold 0.9
 ```
 
 ### 2. Manual Review
