@@ -51,14 +51,14 @@ The application is a server-rendered Django app with Tailwind CSS for styling an
 
 ### Package Management
 
-- **Python:** [Poetry](https://python-poetry.org/) (`pyproject.toml` / `poetry.lock`). Run all Python commands via `poetry run` or inside `poetry shell`.
-- **Node.js:** npm with version pinned via [Volta](https://volta.sh/) (`node: 18.15.0`, `npm: 9.6.3` in `package.json`). Used only for compiling Tailwind CSS.
+- **Python:** [uv](https://docs.astral.sh/uv/) (`pyproject.toml` / `uv.lock`). Run Python commands via `uv run`.
+- **Node.js:** npm, used only for compiling Tailwind CSS in `theme/static_src` (the image builds it with Node 22).
 - **Makefile shortcuts:** `make preview`, `make mm`, `make migrate`, `make tailwind-build`, `make tailwind-start`.
 
 ### Backend
 
 - **Runtime/Framework:** Python 3.12, Django 5.1
-- **ASGI server:** Daphne (configured in `INSTALLED_APPS` and `ASGI_APPLICATION`)
+- **WSGI server:** Gunicorn in the container image; `runserver` locally
 - **Key libraries:**
   - `django-tailwind` — Tailwind CSS integration and build pipeline
   - `django-tables2` — sortable, paginated HTML tables
@@ -85,15 +85,14 @@ Django server-rendered templates (`templates/`) with Tailwind CSS. No JavaScript
 
 ## Project Initialization
 
-**Prerequisites:** Python 3.12+, PostgreSQL, Node.js 18 (via Volta or manually), Poetry.
+**Prerequisites:** Python 3.12+, PostgreSQL, Node.js, uv.
 
 ```bash
 # 1. Install Python dependencies
-poetry install
-poetry shell
+uv sync
 
 # 2. Configure environment
-cp .env .env.local   # .env already has sane local defaults; edit DB credentials
+cp .env.example .env   # sets DEBUG=True; edit DB credentials
 
 # 3. Install and configure pre-commit hooks
 pre-commit install
@@ -116,7 +115,8 @@ python manage.py createsuperuser
 
 **Docker alternative:**
 ```bash
-docker-compose up --build
+docker compose up --build
+docker compose --profile test run --rm test   # tests against the compose db
 ```
 
 ---
@@ -147,7 +147,7 @@ diss-db/
 ├── aha-data/                # Raw AHA CSV source files (not committed — gitignored)
 ├── fixtures/                # Django fixture files for seed data
 ├── Makefile                 # Common command shortcuts
-├── pyproject.toml           # Poetry config and dev dependencies
+├── pyproject.toml           # uv project config and dev dependencies
 └── docker-compose.yml       # Local Docker setup
 ```
 
@@ -159,16 +159,17 @@ diss-db/
 
 ```mermaid
 graph TD
-    Browser -->|HTTP| Daphne[Daphne ASGI Server]
-    Daphne --> Django[Django 5.1]
+    Browser -->|HTTPS| Gateway[k0s Gateway]
+    Gateway --> Gunicorn[Gunicorn WSGI]
+    Gunicorn --> Django[Django 5.2]
     Django --> Templates[Server-rendered Templates]
     Django --> DRF[Django REST Framework]
     Django --> Admin[Django Admin]
     Django --> ORM[Django ORM]
     ORM --> PostgreSQL[(PostgreSQL)]
     Django --> Whitenoise[Whitenoise - Static Files]
-    CI[GitHub Actions] -->|build + deploy| GHCR[ghcr.io Docker Image]
-    GHCR --> Production[dissdb.dev.rrchnm.org]
+    CI[GitHub Actions] -->|build + pin digest| Zot[oci.rrchnm.internal image]
+    Zot -->|Argo CD| Production[dissdb.dev.rrchnm.org]
 ```
 
 **Data model relationships:**
@@ -208,8 +209,8 @@ The REST API endpoints are currently open (no authentication required). DRF is c
 
 ### Version Control
 
-- **Branching:** Feature branches merged to `main` via PRs. The `preview` branch deploys to the dev environment at `dissdb.dev.rrchnm.org`.
-- **CI/CD:** GitHub Actions (`.github/workflows/cicd.yml`) builds and publishes a Docker image to `ghcr.io` on push to `main` or `preview`, then deploys via a shared RRCHNM workflow.
+- **Branching:** Feature branches merged to `preview` via PRs. `preview` deploys to `dissdb.dev.rrchnm.org`, the only deployment; `main` does not deploy.
+- **CI/CD:** `.github/workflows/cicd.yml` calls the shared `chnm/.github` `django--k0s.yml`. Pull requests build and run the Dockerfile `test` stage. A push to `preview` publishes `oci.rrchnm.internal/rrchnm/dissdb` and commits its digest to `k8s/kustomization.yaml`; Argo CD then syncs `k8s/` to the k0s namespace `dissdb`.
 - **Commit style:** Conventional Commits where possible (`feat:`, `fix:`, `build:`, `docs:`).
 
 ### Database Migrations
@@ -223,7 +224,7 @@ Always commit migration files alongside the model changes that generated them. D
 
 ### Debugging & Logging
 
-`django-debug-toolbar` is always enabled in development (hardcoded `DEBUG = True` in `config/settings.py`). It appears on all HTML pages at the side panel. Standard Django logging to console.
+`DEBUG` comes from the environment (default `False`). With `DEBUG=True` and the dev dependencies installed, `django-debug-toolbar` appears on HTML pages. Standard Django logging to console.
 
 ### Serving the Application
 
@@ -233,7 +234,7 @@ make preview          # runs on http://127.0.0.1:8000
 make tailwind-start   # run in a separate terminal for CSS hot-reload
 ```
 
-**Production:** Docker image built by GitHub Actions and deployed to `dissdb.dev.rrchnm.org`. Static files served by Whitenoise middleware; no separate CDN currently configured.
+**Deployed:** k0s, from the `k8s/` overlay on the shared [`rrchnm-systems/k8s-django`](https://forge.rrchnm.internal/rrchnm-systems/k8s-django) components (app, in-namespace PostgreSQL, nightly restic backup). The migrate Sync hook runs `migrate` before each rollout; `/health/` returns 503 until the database is reachable and migrated. Static files are collected into the image and served by Whitenoise.
 
 ### Testing Approach
 

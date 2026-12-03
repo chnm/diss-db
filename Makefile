@@ -1,14 +1,14 @@
 preview :  
-	poetry run python manage.py runserver
+	uv run python manage.py runserver
 
 mm :
-	poetry run python manage.py makemigrations
+	uv run python manage.py makemigrations
 
 migrate : 
-	poetry run python manage.py migrate
+	uv run python manage.py migrate
 
 tailwind-build :
-	poetry run python manage.py tailwind build
+	uv run python manage.py tailwind build
 
 tailwind-start :
-	poetry run python manage.py tailwind start
+	uv run python manage.py tailwind start

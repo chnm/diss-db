@@ -1,5 +1,5 @@
+import importlib.util
 import os
-import platform
 from pathlib import Path
 
 import environ
@@ -29,8 +29,19 @@ SECRET_KEY = env(
 )
 
 # SECURITY WARNING: don't run with debug turned on in production!
-# DEBUG = env("DEBUG")
-DEBUG = True
+DEBUG = env("DEBUG")
+
+# Only the trusted Gateway supplies this header; pods are not publicly exposed.
+SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
+SESSION_COOKIE_SECURE = not DEBUG
+CSRF_COOKIE_SECURE = not DEBUG
+# The test container runs with DEBUG off over plain HTTP, so it turns this off.
+SECURE_SSL_REDIRECT = env.bool("DJANGO_SECURE_SSL_REDIRECT", default=not DEBUG)
+SECURE_REDIRECT_EXEMPT = [r"^health/$"]
+SECURE_HSTS_SECONDS = 0 if DEBUG else 3600
+# Subdomain and preload scope belong to the parent domain owner; the site
+# frames its own pages, so X_FRAME_OPTIONS stays SAMEORIGIN (below).
+SILENCED_SYSTEM_CHECKS = ["security.W005", "security.W019", "security.W021"]
 
 ALLOWED_HOSTS = env.list("DJANGO_ALLOWED_HOSTS", default=["localhost", '127.0.0.1'])
 CSRF_TRUSTED_ORIGINS = env.list(
@@ -40,7 +51,6 @@ CSRF_TRUSTED_ORIGINS = env.list(
 # Application definition
 
 INSTALLED_APPS = [
-    "daphne",
     "django.contrib.admin",
     "django.contrib.auth",
     "django.contrib.contenttypes",
@@ -70,6 +80,8 @@ REST_FRAMEWORK = {
 }
 
 MIDDLEWARE = [
+    # First, so probes skip ALLOWED_HOSTS and the HTTPS redirect.
+    "dissdb.middleware.HealthCheckMiddleware",
     "django.middleware.security.SecurityMiddleware",
     "whitenoise.middleware.WhiteNoiseMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
@@ -87,9 +99,12 @@ X_FRAME_OPTIONS = "SAMEORIGIN"
 # ------------------------------------------------------------------------------
 # django-debug-toolbar
 # https://django-debug-toolbar.readthedocs.io/en/latest/installation.html#prerequisites
-INSTALLED_APPS += ["debug_toolbar"]  # noqa: F405
-# https://django-debug-toolbar.readthedocs.io/en/latest/installation.html#middleware
-MIDDLEWARE += ["debug_toolbar.middleware.DebugToolbarMiddleware"]  # noqa: F405
+# The image installs no dev dependencies, so DEBUG=True there runs without it.
+DEBUG_TOOLBAR = DEBUG and importlib.util.find_spec("debug_toolbar") is not None
+if DEBUG_TOOLBAR:
+    INSTALLED_APPS += ["debug_toolbar"]
+    # https://django-debug-toolbar.readthedocs.io/en/latest/installation.html#middleware
+    MIDDLEWARE += ["debug_toolbar.middleware.DebugToolbarMiddleware"]
 # https://django-debug-toolbar.readthedocs.io/en/latest/configuration.html#debug-toolbar-config
 DEBUG_TOOLBAR_CONFIG = {
     "DISABLE_PANELS": ["debug_toolbar.panels.redirects.RedirectsPanel"],
@@ -132,6 +147,10 @@ DATABASES = {
         "PASSWORD": env("DB_PASS", default="password"),
     }
 }
+# Set by the k8s-django migrate Job so a migration blocked behind the nightly
+# pg_dump fails and retries instead of queueing app queries behind its lock.
+if DB_LOCK_TIMEOUT := env("DB_LOCK_TIMEOUT", default=""):
+    DATABASES["default"]["OPTIONS"] = {"options": f"-c lock_timeout={DB_LOCK_TIMEOUT}"}
 
 
 # Password validation
@@ -186,7 +205,7 @@ STORAGES = {
 }
 
 # Media files
-OBJ_STORAGE = env("OBJ_STORAGE", default=False)
+OBJ_STORAGE = env.bool("OBJ_STORAGE", default=False)
 if OBJ_STORAGE:
     AWS_ACCESS_KEY_ID = env("OBJ_STORAGE_ACCESS_KEY_ID")
     AWS_SECRET_ACCESS_KEY = env("OBJ_STORAGE_SECRET_ACCESS_KEY")

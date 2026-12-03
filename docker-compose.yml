@@ -3,13 +3,14 @@ name: dissdb
 
 services:
   app:
-    build: .
+    build:
+      context: .
+      dockerfile: Dockerfile
     image: "rrchnm/dissdb"
+    # StageX base images are amd64-only; Apple Silicon builds and runs this under emulation.
+    platform: linux/amd64
     ports:
       - 8000:8000
-    volumes:
-      - dj-data:/app
-     #- .:/app
     environment:
       - DEBUG=True
       - DJANGO_SECRET_KEY=thisisnotasecretkey
@@ -19,28 +20,46 @@ services:
       - DB_PORT=5432
       - DB_NAME=dissdb
       - DB_USER=dissdb
-      - DB_PASSWORD=password
-      - OBJ_STORAGE=False
-      - OBJ_STORAGE_ACCESS_KEY_ID=PLACEHOLDER
-      - OBJ_STORAGE_SECRET_ACCESS_KEY=PLACEHOLDER
-      - OBJ_STORAGE_BUCKET_NAME=PLACEHOLDER
-      - OBJ_STORAGE_ENDPOINT_URL=https://dev.obj.rrchnm.org
+      - DB_PASS=password
     command: >
-        sh -c "poetry run python3 manage.py migrate &&
-               poetry run python3 manage.py runserver 0.0.0.0:8000"
+      sh -c "python manage.py migrate &&
+             python manage.py runserver 0.0.0.0:8000"
+    depends_on:
+      db:
+        condition: service_healthy
+  # Backend tests against the local db:  docker compose --profile test run --rm test
+  test:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: base
+    image: "rrchnm/dissdb:test"
+    platform: linux/amd64
+    profiles: ["test"]
+    environment:
+      - DJANGO_SECRET_KEY=thisisnotasecretkey
+      - DJANGO_SECURE_SSL_REDIRECT=False
+      - DB_HOST=db
+      - DB_PORT=5432
+      - DB_NAME=dissdb
+      - DB_USER=dissdb
+      - DB_PASS=password
+    # The base stage keeps StageX's `python` ENTRYPOINT; only runtime clears it.
+    entrypoint: [sh, -c]
+    command:
+      - uv sync --frozen --group dev --no-install-project && python manage.py test --noinput
     depends_on:
       db:
         condition: service_healthy
   db:
-    image: postgres:17
+    # The production Postgres image (rrchnm-systems/k8s-django components/postgres).
+    image: docker.io/pgautoupgrade/pgautoupgrade@sha256:9892fd41b60f12d8a3d0272ce40f4d8f745184e82b03e7fe310ef98d8a29080c
     volumes:
-      #- ./initdb:/docker-entrypoint-initdb.d
       - pg-data:/var/lib/postgresql/data
     environment:
       - POSTGRES_DB=dissdb
       - POSTGRES_USER=dissdb
       - POSTGRES_PASSWORD=password
-      - POSTGRES_HOST=db
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U dissdb"]
       interval: 2s
@@ -48,5 +67,4 @@ services:
       retries: 3
 
 volumes:
-  dj-data:
   pg-data:
